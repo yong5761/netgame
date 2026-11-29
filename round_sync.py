@@ -10,7 +10,7 @@ def apply_round_sync(data):
     common.c2.hp = data["p2_hp"]
 
     # 경기 시간 동기화
-    common.game_timer.remaining_time = data["remaining_time"]
+    common.game_timer.remaining_time = max(0, min(60, int(data["remaining_time"])))
 
 
 def handle_round_end(data):
@@ -75,6 +75,7 @@ def handle_round_start(data):
         common.ai_player.packet_data = None
 
     common.game_timer.total_time = 0.0
+    common.game_timer.remaining_time = 60
     common.palace_map.window_left = int(
         common.palace_map.w / 2 - common.palace_map.cw / 2
     )
