@@ -50,13 +50,20 @@ class PalaceMap:
 class Timer:
     def __init__(self):
         self.total_time = 0.0
+        self.remaining_time = 60
         self.image = load_image('GameMode_image/Game_Play_Timer_alpha1.png')
 
     def update(self):
+        if common.game_mode == 'Network':
+            return
         self.total_time += game_framework.frame_time
 
     def draw(self):
-        seconds = 60 - int(self.total_time) % 60
+        if common.game_mode == 'Network':
+            seconds = max(0, min(60, int(self.remaining_time)))
+        else:
+            seconds = max(0, 60 - int(self.total_time))
+
         ten = seconds // 10
         one = seconds % 10
         self.image.clip_draw(ten * 20, 51 ,19, 50, 390, 565, 30, 70)
