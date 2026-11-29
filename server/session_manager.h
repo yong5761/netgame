@@ -12,6 +12,7 @@ public:
     static const int16_t   KNOCK_GUARD       = 12;
     static const int16_t   KNOCK_HIT         = 40;
     static const ULONGLONG ROUND_INTERVAL_MS = 3000;
+    static const ULONGLONG ROUND_TIME_MS     = 60000;
     void Init();
     void Destroy();
 
@@ -33,6 +34,10 @@ public:
     void CheckRoundTransition();
 
 private:
+    bool     EndRoundLocked(int winner, RoundEndBody& out, uint8_t& roundNum);
+    void     SendRoundEnd(const RoundEndBody& body, uint8_t roundNum);
+    uint16_t TimeLeftLocked() const;
+
     ClientSession*   m_sessions[2];
     CRITICAL_SECTION m_sessionLock;
     bool             m_initialized  = false;
@@ -61,6 +66,7 @@ private:
     bool             m_roundOver;
     ULONGLONG        m_roundEndAt;
     bool             m_judgeResetPending;
+    ULONGLONG        m_roundStartAt;
 };
 
 extern SessionManager* g_sessionMgr;

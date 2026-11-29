@@ -38,6 +38,7 @@ void SessionManager::Init() {
     m_roundOver = false;
     m_roundEndAt = 0;
     m_judgeResetPending = false;
+    m_roundStartAt = 0;
     InitializeCriticalSection(&m_stateLock);
     InitializeCriticalSection(&m_sessionLock);
     m_initialized = true;
@@ -103,6 +104,7 @@ void SessionManager::Remove(int playerNum) {
         m_roundOver = false;
         m_roundEndAt = 0;
         m_judgeResetPending = false;
+        m_roundStartAt = 0;
         LeaveCriticalSection(&m_stateLock);
     }
     printf("[SessionManager] Player %d 접속 종료\n", playerNum);
@@ -156,6 +158,7 @@ void SessionManager::OnCharSelected(int playerNum, uint8_t charNum) {
         m_roundOver = false;
         m_roundEndAt = 0;
         m_judgeResetPending = true;
+        m_roundStartAt = GetTickCount64();
         LeaveCriticalSection(&m_stateLock);
 
         MatchStartBody body;
@@ -244,6 +247,7 @@ void SessionManager::BroadcastTick(SOCKET udpSock) {
     hp[1]         = m_hp[1];
     stateValid[0] = m_seqInitialized[0];
     stateValid[1] = m_seqInitialized[1];
+    uint16_t timeLeft = TimeLeftLocked();
     LeaveCriticalSection(&m_stateLock);
 
     // m_sessionLock: matchStarted + UDP 주소 복사
@@ -274,7 +278,7 @@ void SessionManager::BroadcastTick(SOCKET udpSock) {
     body.p[1]     = states[1];
     body.hp[0]    = hp[0];
     body.hp[1]    = hp[1];
-    body.timeLeft = 60;
+    body.timeLeft = timeLeft;
     body.Hton();
 
     char buf[sizeof(PacketHeader) + sizeof(TickS2CBody)];
@@ -392,13 +396,11 @@ void SessionManager::OnHitVerified(int attackerNum, int defenderNum,
     int16_t  attackerX     = 0;
     int16_t  victimX       = 0;
     bool     roundJustEnded = false;
-    uint8_t  winner         = 0;
-    uint8_t  winCount[2]    = {};
-    uint8_t  matchOver      = 0;
+    RoundEndBody reBody{};
     uint8_t  roundNum       = 0;
 
     EnterCriticalSection(&m_stateLock);
-    if (m_hp[defenderNum] == 0) {
+    if (m_hp[defenderNum] == 0 || m_roundOver) {
         LeaveCriticalSection(&m_stateLock);
         return;
     }
@@ -407,17 +409,8 @@ void SessionManager::OnHitVerified(int attackerNum, int defenderNum,
     remainHp  = m_hp[defenderNum];
     attackerX = m_latest[attackerNum].x;
     victimX   = m_latest[defenderNum].x;
-    if (remainHp == 0 && !m_roundOver) {
-        m_roundOver  = true;
-        m_roundEndAt = GetTickCount64();
-        winner       = static_cast<uint8_t>(attackerNum);
-        m_winCount[winner]++;
-        winCount[0]  = m_winCount[0];
-        winCount[1]  = m_winCount[1];
-        matchOver    = (m_winCount[winner] >= 2) ? 1 : 0;
-        roundNum     = m_round;
-        roundJustEnded = true;
-    }
+    if (remainHp == 0)
+        roundJustEnded = EndRoundLocked(attackerNum, reBody, roundNum);
     LeaveCriticalSection(&m_stateLock);
 
     // 두 락 모두 해제된 상태에서 패킷 생성 및 송신
@@ -439,32 +432,61 @@ void SessionManager::OnHitVerified(int attackerNum, int defenderNum,
     SendHitResult(-1, result);
 
     // 2. PKT_ROUND_END — HitResult 다음
-    if (roundJustEnded) {
+    if (roundJustEnded)
+        SendRoundEnd(reBody, roundNum);
+}
+
+// m_stateLock 을 잡은 상태에서 호출
+bool SessionManager::EndRoundLocked(int winner, RoundEndBody& out, uint8_t& roundNum) {
+    if (m_roundOver) return false;
+    m_roundOver  = true;
+    m_roundEndAt = GetTickCount64();
+    if (winner == 0 || winner == 1)
+        m_winCount[winner]++;
+    out.winner      = static_cast<uint8_t>(winner);
+    out.winCount[0] = m_winCount[0];
+    out.winCount[1] = m_winCount[1];
+    out.matchOver   = (m_winCount[0] >= 2 || m_winCount[1] >= 2) ? 1 : 0;
+    roundNum        = m_round;
+    return true;
+}
+
+// 두 락 모두 해제된 상태에서 호출
+void SessionManager::SendRoundEnd(const RoundEndBody& body, uint8_t roundNum) {
+    if (body.winner == 2)
+        printf("[RoundEnd] 라운드 %d 무승부 (%d:%d) 매치종료=%d\n",
+               (int)roundNum, (int)body.winCount[0], (int)body.winCount[1], (int)body.matchOver);
+    else
         printf("[RoundEnd] 라운드 %d 승자 P%d (%d:%d) 매치종료=%d\n",
-               (int)roundNum, (int)winner,
-               (int)winCount[0], (int)winCount[1], (int)matchOver);
+               (int)roundNum, (int)body.winner,
+               (int)body.winCount[0], (int)body.winCount[1], (int)body.matchOver);
 
-        RoundEndBody reBody{};
-        reBody.winner      = winner;
-        reBody.winCount[0] = winCount[0];
-        reBody.winCount[1] = winCount[1];
-        reBody.matchOver   = matchOver;
-        reBody.Hton();
+    RoundEndBody toSend = body;
+    toSend.Hton();
 
-        SOCKET socks[2] = { INVALID_SOCKET, INVALID_SOCKET };
-        EnterCriticalSection(&m_sessionLock);
-        for (int i = 0; i < 2; i++) {
-            if (m_sessions[i] && m_sessions[i]->IsAlive())
-                socks[i] = m_sessions[i]->GetSock();
-        }
-        LeaveCriticalSection(&m_sessionLock);
-
-        for (int i = 0; i < 2; i++) {
-            if (socks[i] != INVALID_SOCKET)
-                BuildAndSend(socks[i], PKT_ROUND_END, &reBody,
-                             static_cast<uint16_t>(sizeof(reBody)));
-        }
+    SOCKET socks[2] = { INVALID_SOCKET, INVALID_SOCKET };
+    EnterCriticalSection(&m_sessionLock);
+    for (int i = 0; i < 2; i++) {
+        if (m_sessions[i] && m_sessions[i]->IsAlive())
+            socks[i] = m_sessions[i]->GetSock();
     }
+    LeaveCriticalSection(&m_sessionLock);
+
+    for (int i = 0; i < 2; i++) {
+        if (socks[i] != INVALID_SOCKET)
+            BuildAndSend(socks[i], PKT_ROUND_END, &toSend,
+                         static_cast<uint16_t>(sizeof(toSend)));
+    }
+}
+
+// m_stateLock 을 잡은 상태에서 호출
+uint16_t SessionManager::TimeLeftLocked() const {
+    if (m_roundStartAt == 0)
+        return static_cast<uint16_t>(ROUND_TIME_MS / 1000);
+    ULONGLONG ref     = m_roundOver ? m_roundEndAt : GetTickCount64();
+    ULONGLONG elapsed = (ref > m_roundStartAt) ? ref - m_roundStartAt : 0;
+    if (elapsed >= ROUND_TIME_MS) return 0;
+    return static_cast<uint16_t>((ROUND_TIME_MS - elapsed + 999) / 1000);
 }
 
 void SessionManager::CheckRoundTransition() {
@@ -473,6 +495,27 @@ void SessionManager::CheckRoundTransition() {
     matchStarted = m_matchStarted;
     LeaveCriticalSection(&m_sessionLock);
     if (!matchStarted) return;
+
+    // 시간 초과 판정
+    bool         timeUp      = false;
+    RoundEndBody timeUpBody{};
+    uint8_t      timeUpRound = 0;
+    uint8_t      timeUpHp[2] = {};
+    EnterCriticalSection(&m_stateLock);
+    if (!m_roundOver && m_roundStartAt != 0 &&
+        GetTickCount64() - m_roundStartAt >= ROUND_TIME_MS) {
+        int winner = (m_hp[0] > m_hp[1]) ? 0 : (m_hp[1] > m_hp[0]) ? 1 : 2;
+        timeUpHp[0] = m_hp[0];
+        timeUpHp[1] = m_hp[1];
+        timeUp = EndRoundLocked(winner, timeUpBody, timeUpRound);
+    }
+    LeaveCriticalSection(&m_stateLock);
+    if (timeUp) {
+        printf("[TimeUp] 라운드 %d 시간 종료 P0 체력 %d, P1 체력 %d\n",
+               (int)timeUpRound, (int)timeUpHp[0], (int)timeUpHp[1]);
+        SendRoundEnd(timeUpBody, timeUpRound);
+        return;
+    }
 
     bool    shouldStart = false;
     uint8_t newRound    = 0;
@@ -491,6 +534,7 @@ void SessionManager::CheckRoundTransition() {
             spawnX[1]    = m_spawnX[1];
             shouldStart  = true;
             m_judgeResetPending = true;
+            m_roundStartAt = now;
         }
     }
     LeaveCriticalSection(&m_stateLock);

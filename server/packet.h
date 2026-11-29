@@ -126,7 +126,7 @@ struct HitResultBody {
 };
 
 struct RoundEndBody {
-    uint8_t winner;      // 승자 플레이어 번호
+    uint8_t winner;      // 승자 플레이어 번호 (0 = 1P, 1 = 2P, 2 = 무승부)
     uint8_t winCount[2]; // 각 플레이어 누적 승수
     uint8_t matchOver;   // 매치 종료 여부
     void Hton() {}
