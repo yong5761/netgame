@@ -18,6 +18,8 @@ from packet import pack_hit_report
 from round_sync import *
 from remote_controller import RemoteController
 import os
+from sdl2 import sdlttf
+from ctypes import c_int, byref
 font = None
 TICK_INTERVAL = 0.05# 1/frame
 tick_timer = 0.0
@@ -245,6 +247,11 @@ def update():
         # 서버에서 받은 네트워크 정보로 업데이트
         common.ai_player.update()
 
+        if common.match_over:
+            common.round_over_timer -= game_framework.frame_time
+            if common.round_over_timer <= 0.0:
+                game_framework.change_mode(intro_mode)
+
         if common.hitbox_manager:
             common.hitbox_manager.detect_body_overlaps()
             common.hitbox_manager.detect_is_opponent_attacking()
@@ -264,16 +271,47 @@ def draw():
     if debug_hitbox:
         common.hitbox_manager.debug_draw()
 
-    if common.round_over and font is not None and common.stage_winner is not None:
-        # 반투명 배경
-        #draw_rectangle(0, 0, get_canvas_width(), get_canvas_height())
-        # 라운드 종료 문구
-        message = f"{common.stage_winner}P WIN!"
-        width = get_canvas_width() // 2
-        font.draw(width - 50, 300, message, (0, 0, 255))
+    if font is not None:
+        text_width = c_int()
+        text_height = c_int()
 
-        message = f"ROUND OVER"
-        font.draw(width - 80, 250, message, (255, 0, 0))
+        if common.match_over and (common.c1.win_count >= 2 or common.c2.win_count >= 2):
+            message = "Draw"
+            if net_state.my_player_num == 0:
+                if common.c1.win_count >= 2:
+                    message = "You Win!"
+                elif common.c2.win_count >= 2:
+                    message = "You Lose"
+            elif net_state.my_player_num == 1:
+                if common.c2.win_count >= 2:
+                    message = "You Win!"
+                elif common.c1.win_count >= 2:
+                    message = "You Lose"
+
+            sdlttf.TTF_SizeUTF8(font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
+            width = (get_canvas_width() - text_width.value) // 2
+            height = (get_canvas_width() - text_height.value) // 2
+
+            font.draw(width, height, message, (0, 0, 255))
+        elif common.round_over and common.stage_winner is not None:
+            # 반투명 배경
+            #draw_rectangle(0, 0, get_canvas_width(), get_canvas_height())
+            # 라운드 종료 문구
+            if common.stage_winner >= 2:
+                message = "Draw"
+            else:
+                message = f"{common.stage_winner + 1}P WIN!"
+
+            sdlttf.TTF_SizeUTF8(font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
+            width = (get_canvas_width() - text_width.value) // 2
+            font.draw(width, 300, message, (0, 0, 255))
+
+            message = f"ROUND OVER"
+            sdlttf.TTF_SizeUTF8(font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
+            width = (get_canvas_width() - text_width.value) // 2
+            font.draw(width, 250, message, (255, 0, 0))
+
+
     if net_state.Latency:
         message = f"network delay"
         font.draw(50, 300, message, (0, 0, 255))
@@ -373,13 +411,13 @@ def recv_tick_packet():
             handle_round_start(data)
 
     # 연결 끊김 확인
-    now = time.monotonic()
-    elapsed = now - net_state.last_udp_recv_time
-
+    elapsed = time.monotonic() - common.ai_player.lasttime
+    # 연결이 끊겨 서버와 통신되지 않는 경우는 net_client의 수신 함수에서 처리됨
+    # 일정 시간 이상 s2c 패킷이 오지 않은 경우 실행
     if elapsed >= net_state.UDP_TIMEOUT:
         if net_state.is_connected:
-            print("UDP 연결 끊김 감지")
-            net_state.is_connected = False
+            print("UDP 수신 없음, 인트로 모드로 복귀")
+            game_framework.change_mode(intro_mode)
 
     elif elapsed >= net_state.UDP_WARNING:
         print("UDP 수신 지연")

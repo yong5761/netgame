@@ -21,7 +21,7 @@ class RemoteController: # AIController 자리에 들어간다
  def apply_tick(self, data):
   # 서버에서 받은 패킷 저장
   self.packet_data = data
-  # 패킷을 받은 시점 저장
+  # 마지막으로 받았던 패킷 시간과의 간격 저장
   net_state.udp_intervals.append(time.monotonic() - self.lasttime )
   self.lasttime = time.monotonic()
   self.prexPos = self.ch.xPos

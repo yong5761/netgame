@@ -20,8 +20,8 @@ last_recv_seq   = -1                # UDP 순번. 이보다 작으면 버린다
 send_seq        = 0                 # 전송할 UDP순번
 
 
-udp_intervals = deque()
+udp_intervals = deque(maxlen=20)
 
-UDP_TIMEOUT = 1000
+UDP_TIMEOUT = 5
 
-UDP_WARNING = 300
+UDP_WARNING = 1
