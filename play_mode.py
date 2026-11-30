@@ -185,7 +185,7 @@ def init():
         game_world.add_object(c)
 
     net_state.last_udp_recv_time = time.monotonic()
-    net_state.is_udp_timeout = False
+    net_state.Latency = False
 
 def update():
     global round_over, round_over_timer,round_reset_timer
@@ -274,7 +274,9 @@ def draw():
 
         message = f"ROUND OVER"
         font.draw(width - 80, 250, message, (255, 0, 0))
-
+    if net_state.Latency:
+        message = f"network delay"
+        font.draw(50, 300, message, (0, 0, 255))
     update_canvas()
 
 
@@ -381,6 +383,7 @@ def recv_tick_packet():
 
     elif elapsed >= net_state.UDP_WARNING:
         print("UDP 수신 지연")
-
+        net_state.Latency = True
     else:
         net_state.is_connected = True
+        net_state.Latency = False
