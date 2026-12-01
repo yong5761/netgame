@@ -578,7 +578,10 @@ class AirAttack:
             return
         sx = self.character.xPos - common.palace_map.window_left - 50 - 1
         self.character.update_hitbox(self.character.body_hitbox, self.character.image.jump_move_motion_list[int(self.character.frame)])
-        self.character.image.draw_by_frame_num(self.frames[int(self.character.frame)], sx, self.character.yPos, self.character.face_dir)
+        if not self.frames:
+            return
+        i = max(0, min(int(self.character.frame), len(self.frames) - 1))
+        self.character.image.draw_by_frame_num(self.frames[i], sx, self.character.yPos, self.character.face_dir)
 
 class SitAttack:
     def __init__(self, character):
@@ -631,8 +634,11 @@ class SitAttack:
 
     def draw(self):
         sx = self.character.xPos - common.palace_map.window_left - 50 - 1
-        ox, oy = self.offset[int(self.character.frame)]
-        self.character.image.draw_by_frame_num(self.frames[int(self.character.frame)],
+        if not self.frames or not self.offset:
+            return
+        i = max(0, min(int(self.character.frame), len(self.frames) - 1, len(self.offset) - 1))
+        ox, oy = self.offset[i]
+        self.character.image.draw_by_frame_num(self.frames[i],
                                                sx + (self.character.face_dir*ox),
                                                self.character.yPos + oy, self.character.face_dir)
 
@@ -684,7 +690,10 @@ class Guard:
 
     def draw(self):
         sx = self.character.xPos - common.palace_map.window_left - 50 - 1
-        self.character.image.draw_by_frame_num(self.frames[int(self.character.frame)],
+        if not self.frames:
+            return
+        i = max(0, min(int(self.character.frame), len(self.frames) - 1))
+        self.character.image.draw_by_frame_num(self.frames[i],
                                                sx,
                                                self.character.yPos, self.character.face_dir)
 
@@ -753,7 +762,10 @@ class GetHit:
         sx = self.character.xPos - common.palace_map.window_left - 50 - 1
         self.character.update_hitbox(self.character.body_hitbox,
                                      self.character.image.jump_move_motion_list[int(self.character.frame)])
-        self.character.image.draw_by_frame_num(self.frames[int(self.character.frame)],
+        if not self.frames:
+            return
+        i = max(0, min(int(self.character.frame), len(self.frames) - 1))
+        self.character.image.draw_by_frame_num(self.frames[i],
                                                sx,
                                                self.character.yPos, self.character.face_dir)
         pass
@@ -820,7 +832,10 @@ class ComboAttack:
 
     def draw(self):
         sx = self.character.xPos - common.palace_map.window_left - 50 - 1
-        self.character.image.draw_by_frame_num(self.frames[int(self.character.frame)],
+        if not self.frames:
+            return
+        i = max(0, min(int(self.character.frame), len(self.frames) - 1))
+        self.character.image.draw_by_frame_num(self.frames[i],
                                                sx,
                                                self.character.yPos, self.character.face_dir)
 

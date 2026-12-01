@@ -65,7 +65,11 @@ class RemoteController: # AIController 자리에 들어간다
   ch.xPos = x
   ch.yPos = y
   # 공격 구분, 프레임
-  ch.frame = data["frame"]
+  frames = getattr(ch.state_machine.cur_state, 'frames', None)
+  if frames:
+   ch.frame = min(data["frame"], len(frames) - 1)
+  else:
+   ch.frame = data["frame"]
 
 
 
