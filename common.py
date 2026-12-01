@@ -16,6 +16,7 @@ game_mode = None
 hitbox_manager = None
 ai_player = None
 stage_num = 0
+stage_winner = None
 net_client_obj = None
 round_over = False
 round_over_timer = 0.0
