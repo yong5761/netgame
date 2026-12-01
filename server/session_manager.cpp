@@ -266,6 +266,8 @@ void SessionManager::BroadcastTick(SOCKET udpSock) {
 
     if (!matchStarted) return;
     if (!stateValid[0] || !stateValid[1]) return;
+    // 한 명이라도 나갔으면 틱을 멈춘다. 남은 쪽은 수신 끊김으로 경기 종료를 감지한다
+    if (!hasAddr[0] || !hasAddr[1]) return;
 
     if (!m_sendStarted) {
         m_sendStarted = true;
