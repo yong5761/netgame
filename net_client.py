@@ -19,6 +19,8 @@ class NetClient:
   self.udp_thread = None
   self.send_thread = None
 
+  net_state.UDP_LOST_COUNT, net_state.UDP_RECV_COUNT = 0,0
+
  def connect(self, ip, port):
     try:
 
@@ -160,10 +162,14 @@ class NetClient:
          diff = (seq - net_state.last_recv_seq) & 0xFFFF
          if not (0 < diff and diff < 0x8000):
              continue
+             net_state.UDP_LOST_COUNT += diff - 1
 
          net_state.last_recv_seq = seq
+         net_state.UDP_RECV_COUNT += 1
+
          # 수신 큐에 저장
          net_state.recv_queue.put((pkt_type, body))
+         self._log_loss_rate()
 
      except socket.timeout:
          continue
@@ -190,3 +196,21 @@ class NetClient:
          continue
      except Exception as e:
          print(f"송신 스레드 오류: {e}")
+
+ def _log_loss_rate(self):
+
+     total = net_state.UDP_LOST_COUNT + net_state.UDP_RECV_COUNT
+     if total == 0:
+         print("UDP 손실률: 0%")
+     else:
+         print(f"UDP 손실률: {(net_state.UDP_LOST_COUNT / total * 100):.4f}%({net_state.UDP_LOST_COUNT}/{total})")
+
+     if len(net_state.udp_intervals) > 0:
+         # 모든 패킷이 들어온 시간을 기억하지 않는다.
+         # udp_intervals에 남은 기록만으로 검사한다.
+         # 패킷 수신 간격 오차
+         errors = [abs(interval - net_state.EXPECTED_INTERVAL) for interval in net_state.udp_intervals]
+         # 평균 오차
+         avg_error = sum(errors) / len(errors) if errors else 0.0
+
+         print(f"최근 {len(net_state.udp_intervals)}개 평균 간격 오차: {avg_error * 1000:.2f} ms")
