@@ -207,10 +207,15 @@ void SessionManager::SendToAll(const char* buf, int len) {
 }
 
 void SessionManager::OnTickReceived(int playerNum, const TickC2SBody& body, const sockaddr_in& from) {
+    bool alive = false;
     EnterCriticalSection(&m_sessionLock);
-    if (m_sessions[playerNum] && m_sessions[playerNum]->IsAlive())
+    if (m_sessions[playerNum] && m_sessions[playerNum]->IsAlive()) {
         m_sessions[playerNum]->SetUdpAddr(from);
+        alive = true;
+    }
     LeaveCriticalSection(&m_sessionLock);
+    // 자리에 세션이 없으면(퇴장 뒤 늦게 도착한 틱) 상태를 건드리지 않는다
+    if (!alive) return;
 
     EnterCriticalSection(&m_stateLock);
     bool firstPacket = !m_seqInitialized[playerNum];
