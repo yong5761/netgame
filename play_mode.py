@@ -20,7 +20,9 @@ from remote_controller import RemoteController
 import os
 from sdl2 import sdlttf
 from ctypes import c_int, byref
+small_font = None
 font = None
+big_font = None
 TICK_INTERVAL = 0.05# 1/frame
 tick_timer = 0.0
 
@@ -74,7 +76,8 @@ def handle_events():
                 common.c2.atk = 100
                 pass
             elif event.key == SDLK_F4: #타이머 종료
-                common.game_timer.total_time = 117.0
+                if common.game_mode != 'Network':
+                 common.game_timer.total_time = 117.0
             else:
                 # 키 입력 상태 저장
                 pressed_keys.add(event.key)
@@ -101,11 +104,15 @@ def handle_events():
                     c.handle_event(event)
 # 초기 설정
 def init():
-    global font
+    global small_font, font, big_font
 
+    font_path = os.path.join(os.path.dirname(__file__), 'ENCR10B.TTF')
+    if small_font is None:
+        small_font = load_font(font_path, 15)
     if font is None:
-        font_path = os.path.join(os.path.dirname(__file__), 'ENCR10B.TTF')
         font = load_font(font_path, 30)
+    if big_font is None:
+        big_font = load_font(font_path, 50)
 
     common.palace_map = PalaceMap()
     common.game_timer = Timer()
@@ -198,6 +205,7 @@ def update():
         if not net_state.is_connected:
             # 끊기면 인트로 모드로 전환
             game_framework.change_mode(intro_mode)
+
     # 기존 게임 업데이트
     game_world.update()
 
@@ -271,7 +279,7 @@ def draw():
     if debug_hitbox:
         common.hitbox_manager.debug_draw()
 
-    if font is not None:
+    if small_font is not None and font is not None and big_font is not None:
         text_width = c_int()
         text_height = c_int()
 
@@ -288,11 +296,14 @@ def draw():
                 elif common.c1.win_count >= 2:
                     message = "You Lose"
 
-            sdlttf.TTF_SizeUTF8(font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
+            sdlttf.TTF_SizeUTF8(big_font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
             width = (get_canvas_width() - text_width.value) // 2
             height = (get_canvas_width() - text_height.value) // 2
 
-            font.draw(width, height, message, (0, 0, 255))
+            sdlttf.TTF_SetFontOutline(big_font.font, 1)
+            big_font.draw(width, height, message, (0, 0, 0))
+            sdlttf.TTF_SetFontOutline(big_font.font, 0)
+            big_font.draw(width, height, message, (0, 0, 255))
         elif common.round_over and common.stage_winner is not None:
             # 반투명 배경
             #draw_rectangle(0, 0, get_canvas_width(), get_canvas_height())
@@ -302,19 +313,49 @@ def draw():
             else:
                 message = f"{common.stage_winner + 1}P WIN!"
 
-            sdlttf.TTF_SizeUTF8(font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
+            sdlttf.TTF_SizeUTF8(big_font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
             width = (get_canvas_width() - text_width.value) // 2
-            font.draw(width, 300, message, (0, 0, 255))
+            height = get_canvas_height() // 2
+            sdlttf.TTF_SetFontOutline(big_font.font, 1)
+            big_font.draw(width, height, message, (0, 0, 0))
+            sdlttf.TTF_SetFontOutline(big_font.font, 0)
+            big_font.draw(width, height, message, (0, 0, 255))
 
             message = f"ROUND OVER"
             sdlttf.TTF_SizeUTF8(font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
             width = (get_canvas_width() - text_width.value) // 2
-            font.draw(width, 250, message, (255, 0, 0))
+            height = get_canvas_height() // 2 - text_height.value
+            sdlttf.TTF_SetFontOutline(font.font, 1)
+            font.draw(width, height, message, (0, 0, 0))
+            sdlttf.TTF_SetFontOutline(font.font, 0)
+            font.draw(width, height, message, (255, 255, 0))
 
 
-    if net_state.Latency:
-        message = f"network delay"
-        font.draw(50, 300, message, (0, 0, 255))
+        if net_state.Latency:
+            message = f"network delay"
+            sdlttf.TTF_SizeUTF8(font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
+            width = (get_canvas_width() - text_width.value) // 2
+            sdlttf.TTF_SetFontOutline(big_font.font, 1)
+            big_font.draw(50, 30, message, (0, 0, 0))
+            sdlttf.TTF_SetFontOutline(big_font.font, 0)
+            font.draw(50, 300, message, (0, 0, 255))
+
+        if net_state.PERFOMANCE_RATE:
+            message1, message2 = net_state.debug_code
+            sdlttf.TTF_SizeUTF8(small_font.font, message1.encode('utf-8'), byref(text_width), byref(text_height))
+            height = get_canvas_height() - text_height.value
+            sdlttf.TTF_SetFontOutline(small_font.font, 1)
+            small_font.draw(0, height, message1, (255, 255, 255))
+            sdlttf.TTF_SetFontOutline(small_font.font, 0)
+            small_font.draw(0, height, message1, (0, 0, 0))
+
+            sdlttf.TTF_SizeUTF8(small_font.font, message2.encode('utf-8'), byref(text_width), byref(text_height))
+            width = get_canvas_width() - text_width.value
+            sdlttf.TTF_SetFontOutline(small_font.font, 1)
+            small_font.draw(width, height, message2, (255, 255, 255))
+            sdlttf.TTF_SetFontOutline(small_font.font, 0)
+            small_font.draw(width, height, message2, (0, 0, 0))
+
     update_canvas()
 
 

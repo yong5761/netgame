@@ -27,9 +27,11 @@ UDP_TIMEOUT = 5
 UDP_WARNING = 1
 
 #성능 측정
+PERFOMANCE_RATE = True
 
 EXPECTED_INTERVAL = 0.05#이상적인 패킷 수신 간격
 
 UDP_RECV_COUNT = 0
-
 UDP_LOST_COUNT = 0
+
+debug_code = ("","")

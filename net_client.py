@@ -35,7 +35,7 @@ class NetClient:
         try:
          self.tcp_socket.connect((ip, port))
         except socket.timeout:
-         print("서버 연결 시간 초과");
+         print("서버 연결 시간 초과")
         self.tcp_socket.settimeout(None)
 
         # UDP 소켓 생성 및 수신용 포트 할당
@@ -169,8 +169,8 @@ class NetClient:
 
          # 수신 큐에 저장
          net_state.recv_queue.put((pkt_type, body))
-         self._log_loss_rate()
-
+         if net_state.PERFOMANCE_RATE:
+          self._log_loss_rate()
      except socket.timeout:
          continue
 
@@ -200,10 +200,12 @@ class NetClient:
  def _log_loss_rate(self):
 
      total = net_state.UDP_LOST_COUNT + net_state.UDP_RECV_COUNT
+     Lostmessage = ""
+     intervalmessage = ""
      if total == 0:
-         print("UDP 손실률: 0%")
+         Lostmessage = "UDP Lost: 0%"
      else:
-         print(f"UDP 손실률: {(net_state.UDP_LOST_COUNT / total * 100):.4f}%({net_state.UDP_LOST_COUNT}/{total})")
+         Lostmessage = f"UDP Lost: {(net_state.UDP_LOST_COUNT / total * 100):.4f}%({net_state.UDP_LOST_COUNT}/{total})"
 
      if len(net_state.udp_intervals) > 0:
          # 모든 패킷이 들어온 시간을 기억하지 않는다.
@@ -213,4 +215,6 @@ class NetClient:
          # 평균 오차
          avg_error = sum(errors) / len(errors) if errors else 0.0
 
-         print(f"최근 {len(net_state.udp_intervals)}개 평균 간격 오차: {avg_error * 1000:.2f} ms")
+         intervalmessage = f"{len(net_state.udp_intervals)},  UDP intervals Avg: {avg_error * 1000:.2f} ms"
+
+         net_state.debug_code = Lostmessage, intervalmessage
