@@ -78,6 +78,9 @@ def handle_events():
             elif event.key == SDLK_F4: #타이머 종료
                 if common.game_mode != 'Network':
                  common.game_timer.total_time = 117.0
+            elif event.key == SDLK_F5:
+                if common.game_mode == 'Network':
+                    net_state.PERFOMANCE_RATE = not net_state.PERFOMANCE_RATE
             else:
                 # 키 입력 상태 저장
                 pressed_keys.add(event.key)
@@ -360,6 +363,7 @@ def draw():
 
 
 def finish():
+    PERFOMANCE_RATE = False
     net_state.send_queue.put((packet.PKT_LEAVE, None))
     game_world.clear()
 
