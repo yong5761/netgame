@@ -43,6 +43,11 @@ def handle_round_end(data):
     if my_player_num not in (0, 1):
         return
 
+    characters = (
+        common.p1_character_num,
+        common.p2_character_num,
+    )
+
     saved = record.save_match(
         my_player_num,
         characters[my_player_num],
