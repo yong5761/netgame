@@ -13,11 +13,14 @@ public:
     static const int16_t   KNOCK_HIT         = 40;
     static const ULONGLONG ROUND_INTERVAL_MS = 3000;
     static const ULONGLONG ROUND_TIME_MS     = 60000;
+    static const ULONGLONG RECONNECT_WAIT_MS = 15000;
+    static const ULONGLONG TICK_LOST_MS      = 5000;
     void Init();
     void Destroy();
 
     int  Add(ClientSession* session);
-    void Remove(int playerNum);
+    void Remove(int playerNum, bool graceful);
+    void ResumeIfReconnect(int playerNum);
     void SendTo(int playerNum, const char* buf, int len);
     void SendToAll(const char* buf, int len);
     void SendAssign(int playerNum);
@@ -67,6 +70,14 @@ private:
     ULONGLONG        m_roundEndAt;
     bool             m_judgeResetPending;
     ULONGLONG        m_roundStartAt;
+    ULONGLONG        m_pauseStartAt;
+    ULONGLONG        m_lastTickAt[2];
+
+    // 재접속 대기 (m_sessionLock)
+    bool             m_reserved[2];
+    ULONGLONG        m_reserveUntil[2];
+    unsigned long    m_slotIp[2];
+    uint8_t          m_matchChars[2];
 };
 
 extern SessionManager* g_sessionMgr;

@@ -150,13 +150,15 @@ void GameServer::AcceptLoop()
             continue;
         }
         session->SetPlayerNum(slot);
-        printf("[AcceptLoop] Player %d 접속\n", slot);
+        const unsigned char* ip = reinterpret_cast<const unsigned char*>(&clientAddr.sin_addr);
+        printf("[AcceptLoop] Player %d 접속 (%u.%u.%u.%u)\n", slot, ip[0], ip[1], ip[2], ip[3]);
         m_sessionMgr.SendAssign(slot);
+        m_sessionMgr.ResumeIfReconnect(slot);
 
         HANDLE hRecv = CreateThread(nullptr, 0, ClientSession::RecvThreadProc, session, 0, nullptr);
         if (!hRecv) {
             printf("[AcceptLoop] RecvThread 생성 실패: %d\n", GetLastError());
-            m_sessionMgr.Remove(slot);
+            m_sessionMgr.Remove(slot, true);
             session->Close();
             delete session;
             continue;

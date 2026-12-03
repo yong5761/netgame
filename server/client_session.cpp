@@ -7,7 +7,7 @@
 
 ClientSession::ClientSession(SOCKET sock, sockaddr_in addr, int playerNum, SessionManager* mgr)
     : m_sock(sock), m_addr(addr), m_playerNum(playerNum), m_alive(true), m_charNum(-1),
-      m_udpAddr{}, m_udpAddrKnown(false), m_mgr(mgr)
+      m_leaving(false), m_udpAddr{}, m_udpAddrKnown(false), m_mgr(mgr)
 {
 }
 
@@ -90,6 +90,7 @@ void ClientSession::RecvLoop() {
                 }
             } else if (pktType == static_cast<uint8_t>(PKT_LEAVE)) {
                 printf("[Session %d] PKT_LEAVE 수신 — 접속 종료\n", m_playerNum);
+                m_leaving = true;
                 m_alive = false;
             } else {
                 printf("[Session %d] pkt type=%u body=%u bytes\n",
@@ -102,7 +103,7 @@ void ClientSession::RecvLoop() {
     }
 
     m_alive = false;
-    m_mgr->Remove(m_playerNum); // 세션 목록에서 자신을 제거하고 스레드 종료
+    m_mgr->Remove(m_playerNum, m_leaving); // 세션 목록에서 자신을 제거하고 스레드 종료
     Close();
 }
 
