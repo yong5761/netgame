@@ -48,7 +48,7 @@ def draw():
     if state == STATE_MENU:
         font.draw(
             280, 100,
-            f"누적 전적: {record_wins}승 {record_losses}패",
+            f"Record < {record_wins}W : {record_losses}L >",
             (255, 255, 255)
         )
     if state == STATE_IP_INPUT:
