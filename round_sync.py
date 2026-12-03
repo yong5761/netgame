@@ -1,7 +1,13 @@
-
+import record
 import common
 import packet
 import net_state
+
+match_record_saved = False
+
+def begin_match():
+    global match_record_saved
+    match_record_saved = False
 
 
 def apply_round_sync(data):
@@ -14,6 +20,8 @@ def apply_round_sync(data):
 
 
 def handle_round_end(data):
+    global match_record_saved
+
     # 라운드 종료 상태
     common.round_over = True
 
@@ -23,10 +31,30 @@ def handle_round_end(data):
 
     # 라운드 종료 후 처리
     common.round_over_timer = 3.0
-
-    # 매치 종료 여부는 서버가 정한다
     common.match_over = bool(data['match_over'])
 
+    if common.game_mode != "Network":
+        return
+
+    if data["match_over"] != 1 or match_record_saved:
+        return
+
+    my_player_num = net_state.my_player_num
+    if my_player_num not in (0, 1):
+        return
+
+    saved = record.save_match(
+        my_player_num,
+        characters[my_player_num],
+        characters[1 - my_player_num],
+        data["win_count1"],
+        data["win_count2"],
+    )
+
+    if saved:
+        match_record_saved = True
+    else:
+        print("[Record] 이번 매치의 전적을 저장하지 못했습니다.")
 
 def handle_round_start(data):
     common.c1, common.c2 = common.characters
