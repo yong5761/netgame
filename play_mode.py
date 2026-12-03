@@ -20,12 +20,7 @@ from remote_controller import RemoteController
 import os
 from sdl2 import sdlttf
 from ctypes import c_int, byref
-import record
-from pathlib import Path
 
-record_font = None
-record_wins = 0
-record_losses = 0
 
 font = None
 TICK_INTERVAL = 0.05# 1/frame
@@ -111,15 +106,6 @@ def init():
     if common.game_mode == "Network":
         begin_match()
     global font
-    global record_font, record_wins, record_losses
-
-    font_path = (
-        Path(__file__).resove().parent
-        / "fonts"
-        / "record_font.TTF"
-    )
-    record_font = load_font(str(font_path), 22)
-    record_wins, record_losses = record.load_totals()
 
     if font is None:
         font_path = os.path.join(os.path.dirname(__file__), 'ENCR10B.TTF')
