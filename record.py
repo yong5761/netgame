@@ -2,7 +2,7 @@ import csv
 from datetime import datetime
 from pathlib import Path
 
-RECORD_PATH = PATH(__file__).resolve().parent/"records.txt"
+RECORD_PATH = Path(__file__).resolve().parent/"records.txt"
 
 CHARACTER_NAMES={
     0: "신고",
