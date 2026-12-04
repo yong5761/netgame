@@ -161,3 +161,6 @@ Release/
 *.pdb
 *.ilk
 *.exe
+
+# 개인 전적 파일
+records.txt
