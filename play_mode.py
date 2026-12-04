@@ -466,8 +466,9 @@ def recv_tick_packet():
             # 서버가 보낸 다음 라운드 시작 반영
             reset_round()
             handle_round_start(data)
-        elif packet_type == packet.PKT_CHAT and len(body) >= packet.CHAT_SIZE_SIZE:
+        elif packet_type == packet.PKT_CHAT and len(body) >= packet.CHAT_SIZE:
             data = packet.unpack_chat(body)
+            print(data)
             # 채팅창에 추가
             if data["player"] != net_state.my_player_num:
                 net_state.chat_manager.recv_packet_message(data["message"])

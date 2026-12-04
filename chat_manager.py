@@ -7,7 +7,7 @@ import packet
 from PIL import Image
 
 img = Image.new("RGBA", (240, 140), (128, 128, 128, 150))
-img.save("gray_overlay.png")
+img.save('GameMode_Image/Game_Play_Gray_Overlay.png')
 
 
 class Chat_Manager:
@@ -18,7 +18,7 @@ class Chat_Manager:
         self.font = load_font(os.path.join(os.path.dirname(__file__), 'ENCR10B.TTF'), 15)
         self.text_width = c_int()
         self.text_height = c_int()
-        self.overlay = load_image("gray_overlay.png")
+        self.overlay = load_image('GameMode_Image/Game_Play_Gray_Overlay.png')
 
     def update(self):
         pass
@@ -48,7 +48,6 @@ class Chat_Manager:
         if event.type == SDL_TEXTINPUT:
             text = event.text.text.decode('utf-8')
             self.chat_input += text
-            print("입력: ", self.chat_input)
 
         elif event.type == SDL_KEYDOWN:
             key = event.key.keysym.sym
@@ -56,8 +55,10 @@ class Chat_Manager:
                 if self.chat_input != "":
                     self.chat_messages.append(f"{net_state.my_player_num + 1}P: {self.chat_input}")  # 화면에 표시 후
                     self.send_packet_message()                  # 패킷에 담아 전달
-                self.chat_input = ""
-                self.stop_chat()
+                    self.chat_input = ""
+                else:
+                    self.chat_input = ""
+                    self.stop_chat()
             elif event.key == SDLK_ESCAPE:
                 self.chat_input = ""
                 self.stop_chat()
@@ -69,13 +70,12 @@ class Chat_Manager:
         self.chat_active = True
         self.chat_input = ""
         SDL_StartTextInput()
-        print("진입")
     def stop_chat(self):
         self.chat_active = False
         SDL_StopTextInput()
-        print("탈출")
     def send_packet_message(self):
         message = packet.pack_chat(net_state.my_player_num, self.chat_input)
         net_state.send_queue.put((packet.PKT_CHAT, message))
+
     def recv_packet_message(self, msg):
         self.chat_messages.append(f"{ 2 - net_state.my_player_num}P: {msg}")
