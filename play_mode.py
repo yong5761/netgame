@@ -340,9 +340,9 @@ def draw():
             message = f"network delay"
             sdlttf.TTF_SizeUTF8(font.font, message.encode('utf-8'), byref(text_width), byref(text_height))
             width = (get_canvas_width() - text_width.value) // 2
-            sdlttf.TTF_SetFontOutline(big_font.font, 1)
-            big_font.draw(50, 30, message, (0, 0, 0))
-            sdlttf.TTF_SetFontOutline(big_font.font, 0)
+            sdlttf.TTF_SetFontOutline(font.font, 1)
+            font.draw(50, 300, message, (0, 0, 0))
+            sdlttf.TTF_SetFontOutline(font.font, 0)
             font.draw(50, 300, message, (0, 0, 255))
 
         if net_state.PERFOMANCE_RATE:
@@ -365,7 +365,7 @@ def draw():
 
 
 def finish():
-    PERFOMANCE_RATE = False
+    net_state.PERFOMANCE_RATE = False
     net_state.send_queue.put((packet.PKT_LEAVE, None))
     game_world.clear()
 

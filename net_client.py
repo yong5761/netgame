@@ -20,6 +20,7 @@ class NetClient:
   self.send_thread = None
 
   net_state.UDP_LOST_COUNT, net_state.UDP_RECV_COUNT = 0,0
+  net_state.last_recv_seq = -1
 
  def connect(self, ip, port):
     try:
@@ -159,9 +160,10 @@ class NetClient:
          # UDP 순번 검사 (2바이트, 빅 엔디안)
          seq = struct.unpack("!H", body[:2])[0]
 
-         diff = (seq - net_state.last_recv_seq) & 0xFFFF
-         if not (0 < diff and diff < 0x8000):
-             continue
+         if net_state.last_recv_seq >= 0:
+             diff = (seq - net_state.last_recv_seq) & 0xFFFF
+             if not (0 < diff and diff < 0x8000):
+                 continue
              net_state.UDP_LOST_COUNT += diff - 1
 
          net_state.last_recv_seq = seq
