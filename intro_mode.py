@@ -3,6 +3,10 @@ import character_select_mode
 import common
 import net_state
 from pico2d import *
+import record
+
+record_wins = 0
+record_losses = 0
 
 STATE_MENU     = 'menu'
 STATE_IP_INPUT = 'ip_input'
@@ -17,12 +21,15 @@ error_msg = ''
 
 def init():
     global image, font, running, state, ip_buffer, error_msg
+    global record_wins, record_losses
     image     = load_image('GameMode_Image/Game_Intro_Image.png')
     font      = load_font('ENCR10B.TTF', 20)
     running   = True
     state     = STATE_MENU
     ip_buffer = ''
     error_msg = ''
+
+    record_wins, record_losses = record.load_totals()
 
 def finish():
     global image, font
@@ -38,6 +45,12 @@ def update():
 def draw():
     clear_canvas()
     image.draw(400, 300, 800, 600)
+    if state == STATE_MENU:
+        font.draw(
+            280, 100,
+            f"Record < {record_wins}W : {record_losses}L >",
+            (255, 255, 255)
+        )
     if state == STATE_IP_INPUT:
         font.draw(130, 340, 'SERVER IP  (Enter: confirm  ESC: back)', (255, 220, 0))
         display = ip_buffer if ip_buffer else '127.0.0.1'

@@ -108,6 +108,8 @@ def handle_events():
 # 초기 설정
 def init():
     global small_font, font, big_font
+    if common.game_mode == "Network":
+        begin_match()
 
     font_path = os.path.join(os.path.dirname(__file__), 'ENCR10B.TTF')
     if small_font is None:
