@@ -56,7 +56,10 @@ def run(start_mode):
         stack[-1].update()
         stack[-1].draw()
         frame_time = time.time() - current_time
-        frame_rate = 1.0/frame_time
+        if frame_time > 0:
+            frame_rate = 1.0 / frame_time
+        else:
+            frame_rate = 0
         current_time += frame_time
 
     # repeatedly delete the top of the stack

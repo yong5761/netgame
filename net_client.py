@@ -186,7 +186,7 @@ class NetClient:
          # 송신 큐에서 데이터 가져오기
          pkt_type, body = net_state.send_queue.get(timeout=0.1)
          # TCP 전송
-         if packet.PKT_JOIN <= pkt_type <= packet.PKT_LEAVE:
+         if packet.PKT_JOIN <= pkt_type <= packet.PKT_CHAT:
             self.send_packet(pkt_type, body)
          # UDP 전송
          elif pkt_type == packet.PKT_TICK_C2S:

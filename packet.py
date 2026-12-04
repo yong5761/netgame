@@ -12,6 +12,7 @@ PKT_HIT_REPORT  = 6   # 피격 보고 (클라이언트 -> 서버)
 PKT_HIT_RESULT  = 7   # 피격 결과 (서버 -> 클라이언트)
 PKT_ROUND_END   = 8   # 라운드 결과
 PKT_LEAVE       = 9   # 접속 종료
+PKT_CHAT        = 10  # 채팅 송수신
 # UDP 패킷 (실시간 게임 상태 동기화)
 PKT_TICK_C2S    = 20  # 클라이언트 -> 서버
 PKT_TICK_S2C    = 21  # 서버 -> 클라이언트
@@ -124,6 +125,11 @@ HIT_RESULT_SIZE = struct.calcsize(HIT_RESULT_FORMAT)
 ROUND_END_FORMAT = "!4B"
 ROUND_END_SIZE = struct.calcsize(ROUND_END_FORMAT)
 
+# 8. Chat
+CHAT_FORMAT = "!BH"
+CHAT_SIZE = struct.calcsize(CHAT_FORMAT)
+MAX_CHAT_SIZE = 1024
+
 # 8. TickC2SBody
 TICK_C2S_FORMAT = "!HBBhhbBBB"
 TICK_C2S_SIZE = struct.calcsize(TICK_C2S_FORMAT)
@@ -150,7 +156,7 @@ assert ROUND_END_SIZE == 4
 assert TICK_C2S_SIZE == 12
 assert PLAYER_STATE_SIZE == 8
 assert TICK_S2C_SIZE == 22
-
+assert CHAT_SIZE == 3
 # AssignBody
 def pack_assign(player):
     return struct.pack(ASSIGN_FORMAT, player)
@@ -226,6 +232,29 @@ def unpack_round_end(body):
             'win_count2':data[2],
             'match_over': data[3]
             }
+# Chat
+def pack_chat(player, msg):
+    message = msg.encode("utf-8")
+    if len(message) == 0 or len(message) > MAX_CHAT_SIZE:
+        raise ValueError("잘못된 채팅 메시지 크기")
+
+    return struct.pack(CHAT_FORMAT, player, len(message)) + message
+
+def unpack_chat(body):
+    if len(body) < CHAT_SIZE:
+        raise ValueError("잘못된 CHAT_SIZE 패킷 크기")
+
+    player, message_size = struct.unpack(CHAT_FORMAT, body[:CHAT_SIZE])
+
+    if message_size == 0 or message_size > MAX_CHAT_SIZE:
+        raise ValueError("잘못된 채팅 메시지 크기")
+
+    if len(body) != HEADER_SIZE + message_size:
+        raise ValueError("잘못된 CHAT 메시지 길이")
+
+    message = body[CHAT_SIZE:].decode("utf-8")
+
+    return {'player':player, 'message':message}
 # TickC2SBody
 def pack_tick_c2s(seq, player, keys, x, y, face, state, frame, flag):
     return struct.pack(TICK_C2S_FORMAT, seq, player, keys, x, y, face, state, frame, flag)
