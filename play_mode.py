@@ -1,25 +1,21 @@
-from pico2d import *
 import game_framework
-import net_client
+import packet
 from character import Character
 import game_world
 import intro_mode
-import common
 from map import PalaceMap, Timer, HpBar, WinCount
 from ai_controller import AIController
 from character_frame import *
 from interaction import HitBoxManager
 import time
-import queue
-import packet
-import net_state
-from net_state import is_connected
-from packet import pack_hit_report
 from round_sync import *
 from remote_controller import RemoteController
 import os
 from sdl2 import sdlttf
+import sdl2
 from ctypes import c_int, byref
+from chat_manager import Chat_Manager
+
 small_font = None
 font = None
 big_font = None
@@ -58,53 +54,65 @@ def reset_round():
         game_framework.change_mode(intro_mode)
 
 def handle_events():
-    event_list = get_events()
     global running, pressed_keys
-    for event in event_list:
-        if event.type == SDL_QUIT:
-            game_framework.quit()
-        elif event.type == SDL_KEYDOWN:
-            if event.key == SDLK_ESCAPE:
+    if common.game_mode == 'Network' and net_state.chat_manager.chat_active:
+        event = sdl2.SDL_Event()
+
+        while sdl2.SDL_PollEvent(byref(event)):
+            if event.type == sdl2.SDL_QUIT:
                 running = False
-            elif  event.key == SDLK_r:
-                game_framework.change_mode(intro_mode)
-            elif event.key == SDLK_F1: #히트박스 그리기
-                global debug_hitbox
-                debug_hitbox = not debug_hitbox
-            elif event.key == SDLK_F2: #플레이어 공격력 최대치로 조절
-                common.c1.atk = 100
-                common.c2.atk = 100
-                pass
-            elif event.key == SDLK_F4: #타이머 종료
-                if common.game_mode != 'Network':
-                 common.game_timer.total_time = 117.0
-            elif event.key == SDLK_F5:
-                if common.game_mode == 'Network':
-                    net_state.PERFOMANCE_RATE = not net_state.PERFOMANCE_RATE
             else:
-                # 키 입력 상태 저장
-                pressed_keys.add(event.key)
-                # 멀티인 경우
+                net_state.chat_manager.handle_chat_event(event)
+        return
+
+
+    event_list = get_events()
+    global debug_hitbox
+
+    for event in event_list:
                 if common.game_mode == 'Network':
-                    # 내 캐릭터에만 이벤트 전달
-                    my_character = common.characters[net_state.my_player_num]
-                    my_character.handle_event(event)
+                    if event.type == SDL_KEYDOWN: # 게임 플레이중
+                        if event.key == SDLK_F1: #히트박스 그리기
+                            debug_hitbox = not debug_hitbox
+                        elif event.key == SDLK_F5:
+                            net_state.PERFOMANCE_RATE = not net_state.PERFOMANCE_RATE
+                        elif event.key == SDLK_RETURN:
+                            net_state.chat_manager.start_chat()
+                        else:
+                            pressed_keys.add(event.key)
+
+                            for c in common.characters:
+                                c.handle_event(event)
+                    elif event.type == SDL_KEYUP:
+                        pressed_keys.discard(event.key)
+                        # 내 캐릭터 조종
+                        my_character = common.characters[net_state.my_player_num]
+                        my_character.handle_event(event)
+
                 else:
-                # 기존 오프라인 모드
-                    for c in common.characters:
-                        c.handle_event(event)
-        elif event.type == SDL_KEYUP:
-            pressed_keys.discard(event.key)
+                    if event.type == SDL_QUIT:
+                        game_framework.quit()
+                    elif event.type == SDL_KEYDOWN:
+                        if event.key == SDLK_ESCAPE:
+                            running = False
+                        elif  event.key == SDLK_r:
+                            game_framework.change_mode(intro_mode)
+                        elif event.key == SDLK_F1: #히트박스 그리기
+                            debug_hitbox = not debug_hitbox
+                        elif event.key == SDLK_F2: #플레이어 공격력 최대치로 조절
+                            common.c1.atk = 100
+                            common.c2.atk = 100
+                            pass
+                        elif event.key == SDLK_F4: #타이머 종료
+                            common.game_timer.total_time = 117.0
+                        else:
+                            for c in common.characters:
+                                c.handle_event(event)
+                    elif event.type == SDL_KEYUP:
+                        # 싱글 및 로컬 2인 플레이
+                        for c in common.characters:
+                            c.handle_event(event)
 
-            # 멀티인 경우
-            if common.game_mode == 'Network':
-                my_character = common.characters[net_state.my_player_num]
-                my_character.handle_event(event)
-
-            # 싱글 및 로컬 2인 플레이
-            else:
-                for c in common.characters:
-                    c.handle_event(event)
 # 초기 설정
 def init():
     global small_font, font, big_font
@@ -198,6 +206,9 @@ def init():
 
     net_state.last_udp_recv_time = time.monotonic()
     net_state.Latency = False
+    net_state.chat_manager = Chat_Manager()
+
+    game_world.add_object(net_state.chat_manager)
 
 def update():
     global round_over, round_over_timer,round_reset_timer
@@ -359,6 +370,7 @@ def draw():
             sdlttf.TTF_SetFontOutline(small_font.font, 0)
             small_font.draw(width, height, message2, (0, 0, 0))
 
+
     update_canvas()
 
 
@@ -454,6 +466,11 @@ def recv_tick_packet():
             # 서버가 보낸 다음 라운드 시작 반영
             reset_round()
             handle_round_start(data)
+        elif packet_type == packet.PKT_CHAT and len(body) >= packet.CHAT_SIZE_SIZE:
+            data = packet.unpack_chat(body)
+            # 채팅창에 추가
+            if data["player"] != net_state.my_player_num:
+                net_state.chat_manager.recv_packet_message(data["message"])
 
     # 연결 끊김 확인
     elapsed = time.monotonic() - common.ai_player.lasttime

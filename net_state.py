@@ -35,3 +35,6 @@ UDP_RECV_COUNT = 0
 UDP_LOST_COUNT = 0
 
 debug_code = ("","")
+
+# 채팅 매니저
+chat_manager = None
