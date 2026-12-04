@@ -39,6 +39,12 @@ void SessionManager::Init() {
     m_roundEndAt = 0;
     m_judgeResetPending = false;
     m_roundStartAt = 0;
+    m_pauseStartAt = 0;
+    m_lastTickAt[0] = m_lastTickAt[1] = 0;
+    m_reserved[0] = m_reserved[1] = false;
+    m_reserveUntil[0] = m_reserveUntil[1] = 0;
+    m_slotIp[0] = m_slotIp[1] = 0;
+    m_matchChars[0] = m_matchChars[1] = 0;
     InitializeCriticalSection(&m_stateLock);
     InitializeCriticalSection(&m_sessionLock);
     m_initialized = true;
@@ -66,9 +72,13 @@ void SessionManager::Destroy() {
 int SessionManager::Add(ClientSession* session) {
     EnterCriticalSection(&m_sessionLock);
     int slot = -1;
+    unsigned long ip = session->GetAddr().sin_addr.s_addr;
     for (int i = 0; i < 2; i++) {
         if (!m_sessions[i]) {
+            // 재접속 대기 중인 자리는 원래 IP 로 들어온 접속만 받는다
+            if (m_reserved[i] && m_slotIp[i] != ip) continue;
             m_sessions[i] = session;
+            m_slotIp[i]   = ip;
             slot = i;
             break;
         }
@@ -77,13 +87,22 @@ int SessionManager::Add(ClientSession* session) {
     return slot;
 }
 
-void SessionManager::Remove(int playerNum) {
+void SessionManager::Remove(int playerNum, bool graceful) {
     if (playerNum < 0 || playerNum >= 2) return;
     bool allGone = false;
+    bool reserve = false;
     EnterCriticalSection(&m_sessionLock);
     m_sessions[playerNum] = nullptr; // 메모리 해제는 RecvThreadProc 에서
+    int other = 1 - playerNum;
+    // 경기 중 퇴장 패킷 없이 끊기면 상대가 남아 있는 동안 자리를 지킨다
+    if (!graceful && m_matchStarted && m_sessions[other] && m_sessions[other]->IsAlive()) {
+        m_reserved[playerNum]     = true;
+        m_reserveUntil[playerNum] = GetTickCount64() + RECONNECT_WAIT_MS;
+        reserve = true;
+    }
     if (!m_sessions[0] && !m_sessions[1]) {
         m_matchStarted = false;
+        m_reserved[0] = m_reserved[1] = false;
         allGone = true;
         printf("[SessionManager] 모든 플레이어 퇴장 — 경기 상태 초기화\n");
     }
@@ -105,9 +124,53 @@ void SessionManager::Remove(int playerNum) {
         m_roundEndAt = 0;
         m_judgeResetPending = false;
         m_roundStartAt = 0;
+        m_pauseStartAt = 0;
+        m_lastTickAt[0] = m_lastTickAt[1] = 0;
         LeaveCriticalSection(&m_stateLock);
     }
+    if (reserve) {
+        EnterCriticalSection(&m_stateLock);
+        if (m_pauseStartAt == 0) m_pauseStartAt = GetTickCount64();
+        LeaveCriticalSection(&m_stateLock);
+        printf("[Reconnect] Player %d 비정상 종료 — %d초 동안 재접속 대기\n",
+               playerNum, (int)(RECONNECT_WAIT_MS / 1000));
+    }
     printf("[SessionManager] Player %d 접속 종료\n", playerNum);
+}
+
+void SessionManager::ResumeIfReconnect(int playerNum) {
+    if (playerNum < 0 || playerNum >= 2) return;
+    bool    resume   = false;
+    SOCKET  sock     = INVALID_SOCKET;
+    uint8_t chars[2] = {};
+    EnterCriticalSection(&m_sessionLock);
+    if (m_reserved[playerNum] && m_sessions[playerNum] && m_sessions[playerNum]->IsAlive()) {
+        m_reserved[playerNum] = false;
+        sock     = m_sessions[playerNum]->GetSock();
+        chars[0] = m_matchChars[0];
+        chars[1] = m_matchChars[1];
+        resume   = true;
+    }
+    LeaveCriticalSection(&m_sessionLock);
+    if (!resume) return;
+
+    EnterCriticalSection(&m_stateLock);
+    // 새로 켠 게임은 순번이 0 부터라 기존 순번을 버린다
+    m_seqInitialized[playerNum] = false;
+    m_lastTickAt[playerNum]     = 0;
+    if (m_pauseStartAt != 0) {
+        ULONGLONG paused = GetTickCount64() - m_pauseStartAt;
+        if (m_roundStartAt != 0) m_roundStartAt += paused;
+        if (m_roundEndAt   != 0) m_roundEndAt   += paused;
+        m_pauseStartAt = 0;
+    }
+    LeaveCriticalSection(&m_stateLock);
+
+    MatchStartBody body;
+    body.charNum[0] = chars[0];
+    body.charNum[1] = chars[1];
+    BuildAndSend(sock, PKT_MATCH_START, &body, static_cast<uint16_t>(sizeof(body)));
+    printf("[Reconnect] Player %d 재접속 — 경기 재개\n", playerNum);
 }
 
 void SessionManager::SendAssign(int playerNum) {
@@ -145,6 +208,8 @@ void SessionManager::OnCharSelected(int playerNum, uint8_t charNum) {
         }
         if (bothReady) {
             m_matchStarted = true;
+            m_matchChars[0] = chars[0];
+            m_matchChars[1] = chars[1];
             doSend = true;
         }
     }
@@ -218,6 +283,7 @@ void SessionManager::OnTickReceived(int playerNum, const TickC2SBody& body, cons
     if (!alive) return;
 
     EnterCriticalSection(&m_stateLock);
+    m_lastTickAt[playerNum] = GetTickCount64();
     bool firstPacket = !m_seqInitialized[playerNum];
     bool isNew = firstPacket ||
                  ((uint16_t)(body.seq - m_lastSeq[playerNum]) < 0x8000u);
@@ -259,8 +325,11 @@ void SessionManager::BroadcastTick(SOCKET udpSock) {
     bool matchStarted = false;
     sockaddr_in addrs[2]{};
     bool hasAddr[2]{};
+    bool reserved[2]{};
     EnterCriticalSection(&m_sessionLock);
     matchStarted = m_matchStarted;
+    reserved[0] = m_reserved[0];
+    reserved[1] = m_reserved[1];
     for (int i = 0; i < 2; i++) {
         if (m_sessions[i] && m_sessions[i]->HasUdpAddr()) {
             addrs[i]   = m_sessions[i]->GetUdpAddr();
@@ -271,8 +340,10 @@ void SessionManager::BroadcastTick(SOCKET udpSock) {
 
     if (!matchStarted) return;
     if (!stateValid[0] || !stateValid[1]) return;
-    // 한 명이라도 나갔으면 틱을 멈춘다. 남은 쪽은 수신 끊김으로 경기 종료를 감지한다
-    if (!hasAddr[0] || !hasAddr[1]) return;
+    // 한 명이 나갔으면 틱을 멈춘다. 남은 쪽은 수신 끊김으로 경기 종료를 감지한다
+    // 재접속 대기 중인 자리는 예외 — 남은 쪽이 첫 화면으로 나가지 않게 계속 보낸다
+    for (int i = 0; i < 2; i++)
+        if (!hasAddr[i] && !reserved[i]) return;
 
     if (!m_sendStarted) {
         m_sendStarted = true;
@@ -315,7 +386,8 @@ void SessionManager::OnHitReport(int senderNum, const HitReportBody& report) {
     }
 
     EnterCriticalSection(&m_stateLock);
-    if (m_roundOver) {
+    // 라운드 종료 중이거나 재접속 대기 중이면 피격 보고를 버린다
+    if (m_roundOver || m_pauseStartAt != 0) {
         LeaveCriticalSection(&m_stateLock);
         return;
     }
@@ -490,7 +562,8 @@ void SessionManager::SendRoundEnd(const RoundEndBody& body, uint8_t roundNum) {
 uint16_t SessionManager::TimeLeftLocked() const {
     if (m_roundStartAt == 0)
         return static_cast<uint16_t>(ROUND_TIME_MS / 1000);
-    ULONGLONG ref     = m_roundOver ? m_roundEndAt : GetTickCount64();
+    ULONGLONG ref     = m_roundOver ? m_roundEndAt
+                      : (m_pauseStartAt != 0 ? m_pauseStartAt : GetTickCount64());
     ULONGLONG elapsed = (ref > m_roundStartAt) ? ref - m_roundStartAt : 0;
     if (elapsed >= ROUND_TIME_MS) return 0;
     return static_cast<uint16_t>((ROUND_TIME_MS - elapsed + 999) / 1000);
@@ -502,6 +575,58 @@ void SessionManager::CheckRoundTransition() {
     matchStarted = m_matchStarted;
     LeaveCriticalSection(&m_sessionLock);
     if (!matchStarted) return;
+
+    ULONGLONG now = GetTickCount64();
+
+    // 재접속 대기 시간이 지나면 남은 쪽 승리로 매치 종료
+    int expired = -1;
+    EnterCriticalSection(&m_sessionLock);
+    for (int i = 0; i < 2; i++) {
+        if (m_reserved[i] && now >= m_reserveUntil[i]) {
+            m_reserved[i] = false;
+            expired = i;
+        }
+    }
+    LeaveCriticalSection(&m_sessionLock);
+    if (expired >= 0) {
+        int          winner = 1 - expired;
+        RoundEndBody reBody{};
+        uint8_t      reRound = 0;
+        EnterCriticalSection(&m_stateLock);
+        m_pauseStartAt     = 0;
+        m_roundOver        = false;
+        m_winCount[winner] = 1;
+        bool ended = EndRoundLocked(winner, reBody, reRound);
+        LeaveCriticalSection(&m_stateLock);
+        printf("[Reconnect] Player %d 재접속 시간 초과 — P%d 승리로 경기 종료\n", expired, winner);
+        if (ended) SendRoundEnd(reBody, reRound);
+        return;
+    }
+
+    // 틱이 끊긴 플레이어는 서버에서 연결을 끊는다 (와이파이 끊김처럼 TCP 가 바로 안 끊기는 경우)
+    bool lost[2] = {};
+    EnterCriticalSection(&m_stateLock);
+    bool paused = (m_pauseStartAt != 0);
+    for (int i = 0; i < 2; i++)
+        lost[i] = m_seqInitialized[i] && m_lastTickAt[i] != 0 && now - m_lastTickAt[i] >= TICK_LOST_MS;
+    LeaveCriticalSection(&m_stateLock);
+    for (int i = 0; i < 2; i++) {
+        if (!lost[i]) continue;
+        SOCKET s = INVALID_SOCKET;
+        EnterCriticalSection(&m_sessionLock);
+        if (m_sessions[i] && m_sessions[i]->IsAlive()) s = m_sessions[i]->GetSock();
+        LeaveCriticalSection(&m_sessionLock);
+        if (s != INVALID_SOCKET) {
+            EnterCriticalSection(&m_stateLock);
+            m_lastTickAt[i] = 0;
+            LeaveCriticalSection(&m_stateLock);
+            printf("[Reconnect] Player %d 틱 수신 끊김 — 연결 종료\n", i);
+            shutdown(s, SD_BOTH);
+        }
+    }
+
+    // 재접속 대기 중에는 라운드 시계와 전환을 멈춘다
+    if (paused) return;
 
     // 시간 초과 판정
     bool         timeUp      = false;

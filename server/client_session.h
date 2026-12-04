@@ -17,6 +17,7 @@ public:
     SOCKET GetSock()      const  { return m_sock; }
     bool   IsAlive()      const  { return m_alive; }
     int    GetCharNum()   const  { return m_charNum; }
+    const sockaddr_in& GetAddr() const { return m_addr; }
 
     void        SetUdpAddr(const sockaddr_in& addr) { m_udpAddr = addr; m_udpAddrKnown = true; }
     sockaddr_in GetUdpAddr()  const { return m_udpAddr; }
@@ -30,6 +31,7 @@ private:
     int             m_playerNum;
     bool            m_alive;
     int             m_charNum;
+    bool            m_leaving;
     sockaddr_in     m_udpAddr;
     bool            m_udpAddrKnown;
     SessionManager* m_mgr;
