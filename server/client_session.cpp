@@ -88,6 +88,23 @@ void ClientSession::RecvLoop() {
                 } else {
                     printf("[Session %d] PKT_HIT_REPORT 크기 불일치: %u\n", m_playerNum, bodySize);
                 }
+            } else if (pktType == static_cast<uint8_t>(PKT_CHAT)) {
+                uint16_t msgLen = 0;
+                if (bodySize >= 3) {
+                    memcpy(&msgLen, accumBuf + 4, 2);
+                    msgLen = ntohs(msgLen);
+                }
+                if (bodySize >= 3 && msgLen >= 1 && msgLen <= CHAT_MAX_LEN &&
+                    bodySize == 3 + msgLen) {
+                    // 보낸 사람 번호는 서버가 아는 값으로 덮어쓴 뒤 양쪽에 그대로 보낸다
+                    char chatBuf[3 + 3 + CHAT_MAX_LEN];
+                    memcpy(chatBuf, accumBuf, pktTotal);
+                    chatBuf[3] = static_cast<char>(m_playerNum);
+                    printf("[Session %d] PKT_CHAT %u bytes 중계\n", m_playerNum, msgLen);
+                    m_mgr->SendToAll(chatBuf, pktTotal);
+                } else {
+                    printf("[Session %d] PKT_CHAT 크기 불일치: body=%u\n", m_playerNum, bodySize);
+                }
             } else if (pktType == static_cast<uint8_t>(PKT_LEAVE)) {
                 printf("[Session %d] PKT_LEAVE 수신 — 접속 종료\n", m_playerNum);
                 m_leaving = true;

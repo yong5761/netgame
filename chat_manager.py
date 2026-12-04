@@ -4,10 +4,6 @@ from collections import deque
 from ctypes import c_int, byref
 import net_state
 import packet
-from PIL import Image
-
-img = Image.new("RGBA", (240, 140), (128, 128, 128, 150))
-img.save('GameMode_Image/Game_Play_Gray_Overlay.png')
 
 
 class Chat_Manager:
@@ -59,7 +55,7 @@ class Chat_Manager:
                 else:
                     self.chat_input = ""
                     self.stop_chat()
-            elif event.key == SDLK_ESCAPE:
+            elif key == SDLK_ESCAPE:
                 self.chat_input = ""
                 self.stop_chat()
 

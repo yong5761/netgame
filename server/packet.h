@@ -15,6 +15,7 @@ enum PacketType {
     PKT_HIT_RESULT  = 7,
     PKT_ROUND_END   = 8,
     PKT_LEAVE       = 9,
+    PKT_CHAT        = 10,
     PKT_TICK_C2S    = 20, // UDP
     PKT_TICK_S2C    = 21, // UDP
 };
@@ -69,6 +70,8 @@ struct PacketHeader {
 // ── 5. 본문 구조체 ───────────────────────────────────────────
 // PKT_JOIN  : 본문 0바이트 — 구조체 없음
 // PKT_LEAVE : 본문 0바이트 — 구조체 없음
+// PKT_CHAT  : player(1) + 글자 수(2) + UTF-8 글자 — 가변 길이라 구조체 없음
+constexpr int CHAT_MAX_LEN = 1024;
 
 struct AssignBody {
     uint8_t player;   // 플레이어 번호

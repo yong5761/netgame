@@ -60,7 +60,7 @@ def handle_events():
 
         while sdl2.SDL_PollEvent(byref(event)):
             if event.type == sdl2.SDL_QUIT:
-                running = False
+                game_framework.quit()
             else:
                 net_state.chat_manager.handle_chat_event(event)
         return
@@ -71,7 +71,9 @@ def handle_events():
 
     for event in event_list:
                 if common.game_mode == 'Network':
-                    if event.type == SDL_KEYDOWN: # 게임 플레이중
+                    if event.type == SDL_QUIT:
+                        game_framework.quit()
+                    elif event.type == SDL_KEYDOWN: # 게임 플레이중
                         if event.key == SDLK_F1: #히트박스 그리기
                             debug_hitbox = not debug_hitbox
                         elif event.key == SDLK_F5:
@@ -80,9 +82,8 @@ def handle_events():
                             net_state.chat_manager.start_chat()
                         else:
                             pressed_keys.add(event.key)
-
-                            for c in common.characters:
-                                c.handle_event(event)
+                            my_character = common.characters[net_state.my_player_num]
+                            my_character.handle_event(event)
                     elif event.type == SDL_KEYUP:
                         pressed_keys.discard(event.key)
                         # 내 캐릭터 조종
