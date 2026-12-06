@@ -47,6 +47,7 @@ void SessionManager::Init() {
     m_matchChars[0] = m_matchChars[1] = 0;
     InitializeCriticalSection(&m_stateLock);
     InitializeCriticalSection(&m_sessionLock);
+    InitializeCriticalSection(&m_judgeLock);
     m_initialized = true;
 }
 
@@ -64,6 +65,7 @@ void SessionManager::Destroy() {
     LeaveCriticalSection(&m_sessionLock);
 
     Sleep(200); // recv 스레드 정리 대기
+    DeleteCriticalSection(&m_judgeLock);
     DeleteCriticalSection(&m_sessionLock);
     DeleteCriticalSection(&m_stateLock);
     m_initialized = false;
@@ -274,12 +276,13 @@ void SessionManager::SendToAll(const char* buf, int len) {
 void SessionManager::OnTickReceived(int playerNum, const TickC2SBody& body, const sockaddr_in& from) {
     bool alive = false;
     EnterCriticalSection(&m_sessionLock);
-    if (m_sessions[playerNum] && m_sessions[playerNum]->IsAlive()) {
+    if (m_sessions[playerNum] && m_sessions[playerNum]->IsAlive() &&
+        m_sessions[playerNum]->GetAddr().sin_addr.s_addr == from.sin_addr.s_addr) {
         m_sessions[playerNum]->SetUdpAddr(from);
         alive = true;
     }
     LeaveCriticalSection(&m_sessionLock);
-    // 자리에 세션이 없으면(퇴장 뒤 늦게 도착한 틱) 상태를 건드리지 않는다
+    // 자리에 세션이 없거나(퇴장 뒤 늦게 도착한 틱) TCP 접속 IP 와 다르면 상태를 건드리지 않는다
     if (!alive) return;
 
     EnterCriticalSection(&m_stateLock);
@@ -385,10 +388,13 @@ void SessionManager::OnHitReport(int senderNum, const HitReportBody& report) {
         printf("[OnHitReport] Player %d 피격 보고 수신\n", senderNum);
     }
 
+    // 두 수신 스레드가 동시에 보고해도 보고 하나를 끝까지 처리한 뒤 다음 것을 받는다
+    EnterCriticalSection(&m_judgeLock);
     EnterCriticalSection(&m_stateLock);
     // 라운드 종료 중이거나 재접속 대기 중이면 피격 보고를 버린다
     if (m_roundOver || m_pauseStartAt != 0) {
         LeaveCriticalSection(&m_stateLock);
+        LeaveCriticalSection(&m_judgeLock);
         return;
     }
     bool resetJudge = m_judgeResetPending;
@@ -401,6 +407,7 @@ void SessionManager::OnHitReport(int senderNum, const HitReportBody& report) {
     if (resetJudge) m_judge.ResetRound();
     m_judge.HandleReport(attackerNum, defenderNum);
     m_judge.Verify();
+    LeaveCriticalSection(&m_judgeLock);
 }
 
 bool SessionManager::GetPendingReport(HitReportBody& out) {

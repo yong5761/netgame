@@ -50,6 +50,7 @@ private:
     uint16_t         m_lastSeq[2];
     bool             m_seqInitialized[2];
     CRITICAL_SECTION m_stateLock;
+    CRITICAL_SECTION m_judgeLock;   // 피격 처리 전체를 한 번에 하나씩. 잡는 순서: m_judgeLock → m_stateLock
 
     uint16_t         m_sendSeq;
     bool             m_sendStarted;

@@ -486,7 +486,8 @@ def recv_tick_packet():
             game_framework.change_mode(intro_mode)
 
     elif elapsed >= net_state.UDP_WARNING:
-        print("UDP 수신 지연")
+        if not net_state.Latency:
+            print("UDP 수신 지연")
         net_state.Latency = True
     else:
         net_state.is_connected = True
