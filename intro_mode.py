@@ -103,5 +103,5 @@ def _attempt_connect():
         common.game_mode      = 'Network'
         running = False
     else:
-        error_msg = f'접속 실패: {ip}:9000'
+        error_msg = f'CONNECT FAILED: {ip}:9000'
         state     = STATE_FAILED
