@@ -490,6 +490,8 @@ void SessionManager::OnHitVerified(int attackerNum, int defenderNum,
         LeaveCriticalSection(&m_stateLock);
         return;
     }
+    // 가드한 공격은 체력을 깎지 않는다 (넉백만 적용)
+    if (guarded) damage = 0;
     finalDamage = (damage > m_hp[defenderNum]) ? m_hp[defenderNum] : damage;
     m_hp[defenderNum] -= finalDamage;
     remainHp  = m_hp[defenderNum];
